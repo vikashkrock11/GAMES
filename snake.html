@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake Neon - Gameplay</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #0f172a; font-family: 'Inter', sans-serif; touch-action: none; }
+        canvas { display: block; }
+        .ui-overlay { position: absolute; top: 20px; left: 20px; pointer-events: none; color: white; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+        .controls { position: absolute; bottom: 20px; left: 20px; background: rgba(30, 41, 59, 0.7); padding: 1rem; border-radius: 0.75rem; color: white; pointer-events: auto; backdrop-filter: blur(4px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .message-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(30, 41, 59, 0.9); padding: 2.5rem; border-radius: 1.5rem; border: 1px solid #334155; text-align: center; color: white; display: none; z-index: 50; }
+    </style>
+</head>
+<body>
+
+    <div class="fixed top-5 right-5 z-[100]">
+        <!-- UPDATED LINK TO INDEX.HTML -->
+        <a href="index.html" class="bg-slate-800 hover:bg-slate-700 text-white px-5 py-2 rounded-xl font-bold flex items-center gap-2 transition-all border border-white/5">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M10 19l-7-7m0 0l7-7m-7 7h18" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Back to Portal
+        </a>
+    </div>
+
+    <div class="ui-overlay">
+        <h1 class="text-2xl font-bold text-cyan-400">Snake Neon</h1>
+        <p class="text-slate-400 font-medium">Score: <span id="score" class="text-white">0</span></p>
+        <p class="text-slate-400 text-sm">High Score: <span id="highScore" class="text-yellow-400">0</span></p>
+    </div>
+
+    <div class="controls">
+        <label for="speedRange" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Start Speed</label>
+        <input type="range" id="speedRange" min="2" max="10" step="1" value="4" class="w-32 accent-cyan-400">
+    </div>
+
+    <div id="gameOver" class="message-box">
+        <h2 class="text-4xl font-black mb-2 text-red-500 uppercase">Crashed</h2>
+        <p class="text-slate-400 mb-1">Score</p>
+        <p class="text-5xl font-bold mb-6" id="finalScore">0</p>
+        <div id="newBest" class="hidden text-yellow-400 font-bold mb-6 animate-pulse">NEW PERSONAL BEST!</div>
+        <div class="flex gap-4 justify-center">
+            <button onclick="resetGame()" class="bg-cyan-500 hover:bg-cyan-400 text-slate-900 px-8 py-3 rounded-full font-bold transition-all">Retry</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const highScoreEl = document.getElementById('highScore');
+        const finalScoreEl = document.getElementById('finalScore');
+        const gameOverEl = document.getElementById('gameOver');
+        const newBestEl = document.getElementById('newBest');
+        const speedRange = document.getElementById('speedRange');
+
+        let score = 0, highScore = localStorage.getItem('snakeHighScore') || 0;
+        let snake = [], segmentDist = 5, food = { x: 0, y: 0 }, mouse = { x: 0, y: 0 };
+        let angle = 0, speed = 4, gameActive = false, keys = { up: false, down: false, left: false, right: false }, usingKeyboard = false;
+
+        highScoreEl.innerText = highScore;
+
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        
+        function resetGame() {
+            score = 0; scoreEl.innerText = score;
+            speed = parseInt(speedRange.value);
+            snake = []; 
+            for (let i = 0; i < 20; i++) snake.push({ x: canvas.width/2 - i*segmentDist, y: canvas.height/2 });
+            mouse = { x: canvas.width/2 + 100, y: canvas.height/2 };
+            usingKeyboard = false; spawnFood();
+            gameActive = true; gameOverEl.style.display = 'none'; newBestEl.classList.add('hidden');
+        }
+
+        function spawnFood() { food = { x: Math.random()*(canvas.width-60)+30, y: Math.random()*(canvas.height-60)+30, size: 8+Math.random()*5 }; }
+
+        // Mouse Controls
+        window.addEventListener('mousemove', e => { 
+            if(gameActive) { 
+                mouse.x = e.clientX; 
+                mouse.y = e.clientY; 
+                usingKeyboard = false; 
+            }
+        });
+
+        // Touch Controls for Mobile
+        window.addEventListener('touchstart', e => {
+            if(gameActive) {
+                mouse.x = e.touches[0].clientX;
+                mouse.y = e.touches[0].clientY;
+                usingKeyboard = false;
+            }
+        }, { passive: false });
+
+        window.addEventListener('touchmove', e => {
+            if(gameActive) {
+                e.preventDefault(); // Prevent scrolling while playing
+                mouse.x = e.touches[0].clientX;
+                mouse.y = e.touches[0].clientY;
+                usingKeyboard = false;
+            }
+        }, { passive: false });
+
+        window.addEventListener('keydown', e => {
+            const k = e.key.toLowerCase();
+            if(['w','arrowup'].includes(k)) keys.up = true; if(['s','arrowdown'].includes(k)) keys.down = true;
+            if(['a','arrowleft'].includes(k)) keys.left = true; if(['d','arrowright'].includes(k)) keys.right = true;
+            if(keys.up || keys.down || keys.left || keys.right) usingKeyboard = true;
+        });
+        window.addEventListener('keyup', e => {
+            const k = e.key.toLowerCase();
+            if(['w','arrowup'].includes(k)) keys.up = false; if(['s','arrowdown'].includes(k)) keys.down = false;
+            if(['a','arrowleft'].includes(k)) keys.left = false; if(['d','arrowright'].includes(k)) keys.right = false;
+        });
+
+        function update() {
+            if(!gameActive) return;
+            const head = snake[0];
+            let targetAngle;
+            if(usingKeyboard) {
+                let vx=0, vy=0; if(keys.up) vy-=1; if(keys.down) vy+=1; if(keys.left) vx-=1; if(keys.right) vx+=1;
+                targetAngle = (vx!==0 || vy!==0) ? Math.atan2(vy, vx) : angle;
+            } else {
+                targetAngle = Math.atan2(mouse.y - head.y, mouse.x - head.x);
+            }
+            let diff = targetAngle - angle;
+            while(diff < -Math.PI) diff += Math.PI*2; while(diff > Math.PI) diff -= Math.PI*2;
+            angle += diff * 0.15;
+            const newHead = { x: head.x + Math.cos(angle)*speed, y: head.y + Math.sin(angle)*speed };
+            if(newHead.x < 0 || newHead.x > canvas.width || newHead.y < 0 || newHead.y > canvas.height) return endGame();
+            for(let i=25; i<snake.length; i++) if(Math.hypot(newHead.x-snake[i].x, newHead.y-snake[i].y) < 8) return endGame();
+            snake.unshift(newHead);
+            if(Math.hypot(newHead.x - food.x, newHead.y - food.y) < food.size + 12) {
+                score += 10; scoreEl.innerText = score; speed += 0.05;
+                if(score > highScore) { highScore = score; highScoreEl.innerText = highScore; localStorage.setItem('snakeHighScore', highScore); }
+                spawnFood();
+            } else snake.pop();
+        }
+
+        function endGame() { gameActive = false; finalScoreEl.innerText = score; if(score >= highScore && score > 0) newBestEl.classList.remove('hidden'); gameOverEl.style.display = 'block'; }
+
+        function draw() {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.25)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            if(!gameActive && gameOverEl.style.display === 'none') return;
+            ctx.beginPath(); ctx.arc(food.x, food.y, food.size, 0, Math.PI*2); ctx.fillStyle = '#f43f5e'; ctx.shadowBlur = 20; ctx.shadowColor = '#f43f5e'; ctx.fill();
+            ctx.shadowBlur = 8;
+            for(let i=snake.length-1; i>=0; i--) {
+                const s = snake[i], sz = Math.max(3, 10-(i*0.05)), op = 1-(i/snake.length)*0.8;
+                ctx.beginPath(); ctx.arc(s.x, s.y, sz, 0, Math.PI*2);
+                if(i===0) { ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; } else { ctx.fillStyle = `rgba(34, 211, 238, ${op})`; ctx.shadowColor = '#22d3ee'; }
+                ctx.fill();
+            }
+            ctx.shadowBlur = 0;
+        }
+
+        function animate() { update(); draw(); requestAnimationFrame(animate); }
+        window.onload = () => { resize(); resetGame(); animate(); };
+        window.onresize = resize;
+    </script>
+</body>
+</html>
